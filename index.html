@@ -120,8 +120,8 @@
 
     <div id="formCard">
       <div class="card">
-        <h2>1 · Soort</h2>
-        <div class="grid g2" id="soortBtns"></div>
+        <h2>1 · Voor wie</h2>
+        <div class="grid g2" id="voorBtns"></div>
       </div>
       <div class="card" id="leefCard">
         <h2>2 · Leeftijd</h2>
@@ -145,7 +145,7 @@
     <div class="card">
       <h2>Filter</h2>
       <div class="row">
-        <select id="fSoort"></select>
+        <select id="fVoor"></select>
         <select id="fLeef"></select>
         <select id="fBest"></select>
       </div>
@@ -168,7 +168,7 @@
       </div>
     </div>
     <div class="card">
-      <h2>Per soort en leeftijd</h2>
+      <h2>Per groep en leeftijd</h2>
       <div style="overflow-x:auto"><table id="matrix"></table></div>
       <p class="hint">Grote getallen zijn cadeaus, de kleine getallen eronder zijn dozen.</p>
     </div>
@@ -221,20 +221,27 @@
 <script>
 (function(){
 "use strict";
-var SOORTEN = ["Speelgoed","Spellen & puzzels","Creatief","Boeken","Knuffels","Buiten & sport","Overig","Niet geschikt"];
+var VOOR_WIE = ["Jongen","Meisje","Neutraal","Niet geschikt"];
 var LEEFTIJDEN = ["0–3","4–7","8–12","12+"];
 var NO_AGE = "Niet geschikt";
-var KEY = "ph-teller-v1";
+var KEY = "ph-teller-v2";
+var OLD_KEY = "ph-teller-v1";
 var BACKUP_MIN = 60;
 
 var state = { boxes: [], nextNr: 1, best: ["SINA","Kerstmarkt","Andere partij"], lastExport: 0 };
-var form = { soort:null, leef:null };
+var form = { voor:null, leef:null };
 var storeOK = true;
 
 function load(){
   try{
     var raw = localStorage.getItem(KEY);
     if(raw){ var s = JSON.parse(raw); if(s && Array.isArray(s.boxes)){ state = Object.assign(state, s); fixNextNr(); } }
+    else {
+      // Oude indeling (soort × leeftijd): die dozen vervallen, de namen van de bestemmingen blijven.
+      var old = JSON.parse(localStorage.getItem(OLD_KEY) || "null");
+      if(old && Array.isArray(old.best) && old.best.length===3){ state.best = old.best; localStorage.setItem(KEY, JSON.stringify(state)); }
+    }
+    localStorage.removeItem(OLD_KEY);
     localStorage.setItem(KEY+"-test","1"); localStorage.removeItem(KEY+"-test");
   }catch(e){ storeOK = false; }
 }
@@ -255,31 +262,31 @@ function total(list){ return list.reduce(function(a,b){return a+b.aantal;},0); }
 
 /* ---------- Invoer ---------- */
 function buildButtons(){
-  $("soortBtns").innerHTML = SOORTEN.map(function(s){return '<button data-soort="'+esc(s)+'">'+esc(s)+'</button>';}).join("");
+  $("voorBtns").innerHTML = VOOR_WIE.map(function(s){return '<button data-voor="'+esc(s)+'">'+esc(s)+'</button>';}).join("");
   $("leefBtns").innerHTML = LEEFTIJDEN.map(function(l){return '<button data-leef="'+l+'">'+l+'</button>';}).join("");
 }
 function renderForm(){
-  document.querySelectorAll("[data-soort]").forEach(function(b){ b.classList.toggle("sel", b.getAttribute("data-soort")===form.soort); });
+  document.querySelectorAll("[data-voor]").forEach(function(b){ b.classList.toggle("sel", b.getAttribute("data-voor")===form.voor); });
   document.querySelectorAll("[data-leef]").forEach(function(b){ b.classList.toggle("sel", b.getAttribute("data-leef")===form.leef); });
-  var noAge = form.soort===NO_AGE;
+  var noAge = form.voor===NO_AGE;
   $("leefCard").classList.toggle("hidden", noAge);
   var n = parseInt($("aantal").value,10);
-  $("saveBtn").disabled = !(form.soort && (noAge || form.leef) && n>0);
+  $("saveBtn").disabled = !(form.voor && (noAge || form.leef) && n>0);
   $("nextHint").textContent = "Deze doos krijgt nummer " + state.nextNr + ".";
 }
 function saveBox(){
   var n = parseInt($("aantal").value,10);
   if(!(n>0)) return;
-  var box = { nr: state.nextNr, soort: form.soort, leef: form.soort===NO_AGE ? "" : form.leef, aantal: n, best: null, t: Date.now() };
+  var box = { nr: state.nextNr, voor: form.voor, leef: form.voor===NO_AGE ? "" : form.leef, aantal: n, best: null, t: Date.now() };
   state.boxes.push(box); state.nextNr++;
   save();
   $("doneNr").textContent = box.nr;
-  $("doneTxt").textContent = box.soort + (box.leef ? " · " + box.leef + " jaar" : "") + " · " + box.aantal + " cadeaus";
+  $("doneTxt").textContent = box.voor + (box.leef ? " · " + box.leef + " jaar" : "") + " · " + box.aantal + " cadeaus";
   $("formCard").classList.add("hidden"); $("doneCard").classList.remove("hidden");
   window.scrollTo(0,0);
 }
 function nextBox(){
-  // Soort en leeftijd blijven staan: vaak volgt een doos van hetzelfde type.
+  // Voor wie en leeftijd blijven staan: vaak volgt een doos van hetzelfde type.
   $("aantal").value = "";
   $("doneCard").classList.add("hidden"); $("formCard").classList.remove("hidden");
   renderForm();
@@ -293,16 +300,16 @@ function optList(sel, items, first){
 }
 function bestOptions(){ return [["0",state.best[0]],["1",state.best[1]],["2",state.best[2]],["none","Nog te bepalen"]]; }
 function filtered(){
-  var fs=$("fSoort").value, fl=$("fLeef").value, fb=$("fBest").value;
+  var fs=$("fVoor").value, fl=$("fLeef").value, fb=$("fBest").value;
   return state.boxes.filter(function(b){
-    if(fs && b.soort!==fs) return false;
+    if(fs && b.voor!==fs) return false;
     if(fl && b.leef!==fl) return false;
     if(fb){ if(fb==="none"){ if(b.best!==null) return false; } else if(String(b.best)!==fb) return false; }
     return true;
   });
 }
 function renderDozen(){
-  optList($("fSoort"), SOORTEN.map(function(s){return [s,s];}), "Alle soorten");
+  optList($("fVoor"), VOOR_WIE.map(function(s){return [s,s];}), "Alle groepen");
   optList($("fLeef"), LEEFTIJDEN.map(function(l){return [l,l+" jaar"];}), "Alle leeftijden");
   optList($("fBest"), bestOptions(), "Alle bestemmingen");
   optList($("bulkBest"), bestOptions(), "Kies bestemming…");
@@ -312,7 +319,7 @@ function renderDozen(){
   $("boxList").innerHTML = list.map(function(b){
     return '<div class="box" data-edit="'+b.nr+'">'+
       '<div class="n">'+b.nr+'</div>'+
-      '<div class="d"><b>'+esc(b.soort)+(b.leef?' · '+esc(b.leef):'')+'</b>'+
+      '<div class="d"><b>'+esc(b.voor)+(b.leef?' · '+esc(b.leef):'')+'</b>'+
       '<small>'+fmtTime(b.t)+'<span class="tag'+(b.best!==null?' set':'')+'">'+esc(bestLabel(b.best))+'</span></small></div>'+
       '<div class="a">'+b.aantal+'</div></div>';
   }).join("");
@@ -328,13 +335,13 @@ function bulkAssign(){
 /* ---------- Bewerken ---------- */
 function openEdit(nr){
   var b = state.boxes.find(function(x){return x.nr===nr;}); if(!b) return;
-  var draft = { soort:b.soort, leef:b.leef, aantal:b.aantal, best:b.best };
+  var draft = { voor:b.voor, leef:b.leef, aantal:b.aantal, best:b.best };
   var sheet = $("sheet");
   function draw(){
-    var noAge = draft.soort===NO_AGE;
+    var noAge = draft.voor===NO_AGE;
     sheet.innerHTML =
       '<h3>Doos '+b.nr+' aanpassen</h3>'+
-      '<label class="lbl">Soort</label><div class="grid g2">'+SOORTEN.map(function(s){return '<button class="small'+(draft.soort===s?' sel':'')+'" data-es="'+esc(s)+'">'+esc(s)+'</button>';}).join("")+'</div>'+
+      '<label class="lbl">Voor wie</label><div class="grid g2">'+VOOR_WIE.map(function(s){return '<button class="small'+(draft.voor===s?' sel':'')+'" data-es="'+esc(s)+'">'+esc(s)+'</button>';}).join("")+'</div>'+
       (noAge?'':'<label class="lbl">Leeftijd</label><div class="grid g4">'+LEEFTIJDEN.map(function(l){return '<button class="small'+(draft.leef===l?' sel':'')+'" data-el="'+l+'">'+l+'</button>';}).join("")+'</div>')+
       '<label class="lbl">Aantal</label><div class="count"><button data-ea="-1">−</button><input id="eAantal" type="number" inputmode="numeric" value="'+draft.aantal+'"><button data-ea="1">+</button></div>'+
       '<label class="lbl">Bestemming</label><select id="eBest" style="width:100%">'+bestOptions().map(function(o){return '<option value="'+o[0]+'">'+esc(o[1])+'</option>';}).join("")+'</select>'+
@@ -345,14 +352,14 @@ function openEdit(nr){
   draw();
   sheet.onclick = function(e){
     var t = e.target.closest("button"); if(!t) return;
-    if(t.dataset.es){ draft.soort=t.dataset.es; if(draft.soort!==NO_AGE && !draft.leef) draft.leef=LEEFTIJDEN[0]; syncDraft(); draw(); }
+    if(t.dataset.es){ draft.voor=t.dataset.es; if(draft.voor!==NO_AGE && !draft.leef) draft.leef=LEEFTIJDEN[0]; syncDraft(); draw(); }
     else if(t.dataset.el){ draft.leef=t.dataset.el; syncDraft(); draw(); }
     else if(t.dataset.ea){ syncDraft(); draft.aantal=Math.max(1,(draft.aantal||0)+parseInt(t.dataset.ea,10)); draw(); }
     else if(t.dataset.ex==="cancel"){ closeModal(); }
     else if(t.dataset.ex==="ok"){
       syncDraft();
       if(!(draft.aantal>0)){ toast("Aantal moet groter dan 0 zijn"); return; }
-      b.soort=draft.soort; b.leef = draft.soort===NO_AGE ? "" : draft.leef; b.aantal=draft.aantal; b.best=draft.best;
+      b.voor=draft.voor; b.leef = draft.voor===NO_AGE ? "" : draft.leef; b.aantal=draft.aantal; b.best=draft.best;
       closeModal(); save(); toast("Doos "+b.nr+" aangepast");
     }
     else if(t.dataset.ex==="del"){
@@ -374,9 +381,9 @@ function renderOverzicht(){
   $("oTot").textContent = T; $("oBox").textContent = B.length; $("oAvg").textContent = B.length ? Math.round(T/B.length) : 0;
   var cols = LEEFTIJDEN.concat([""]);
   function cell(list){ var n=total(list); return n ? '<td>'+n+'<span class="sub">'+list.length+' d.</span></td>' : '<td class="zero">–</td>'; }
-  var h = '<thead><tr><th>Soort</th>'+LEEFTIJDEN.map(function(l){return '<th>'+l+'</th>';}).join("")+'<th>Totaal</th></tr></thead><tbody>';
-  SOORTEN.forEach(function(s){
-    var rowB = B.filter(function(b){return b.soort===s;});
+  var h = '<thead><tr><th>Voor wie</th>'+LEEFTIJDEN.map(function(l){return '<th>'+l+'</th>';}).join("")+'<th>Totaal</th></tr></thead><tbody>';
+  VOOR_WIE.forEach(function(s){
+    var rowB = B.filter(function(b){return b.voor===s;});
     h += '<tr><td>'+esc(s)+'</td>';
     if(s===NO_AGE){ h += '<td class="zero" colspan="4" style="text-align:center">geen leeftijd</td>'; }
     else LEEFTIJDEN.forEach(function(l){ h += cell(rowB.filter(function(b){return b.leef===l;})); });
@@ -389,7 +396,7 @@ function renderOverzicht(){
 
   var bh = '<thead><tr><th>Bestemming</th>'+LEEFTIJDEN.map(function(l){return '<th>'+l+'</th>';}).join("")+'<th>Totaal</th></tr></thead><tbody>';
   [0,1,2,null].forEach(function(k){
-    var rowB = B.filter(function(b){return b.best===k && b.soort!==NO_AGE;});
+    var rowB = B.filter(function(b){return b.best===k && b.voor!==NO_AGE;});
     bh += '<tr><td>'+esc(bestLabel(k))+'</td>';
     LEEFTIJDEN.forEach(function(l){ bh += cell(rowB.filter(function(b){return b.leef===l;})); });
     bh += cell(rowB) + '</tr>';
@@ -409,10 +416,10 @@ function renderMeer(){
 /* ---------- Export / import ---------- */
 function csvCell(v){ v = String(v==null?"":v); return /[";\n]/.test(v) ? '"'+v.replace(/"/g,'""')+'"' : v; }
 function exportCSV(){
-  var rows = [["Doos","Soort","Leeftijd","Aantal","Bestemming","Tijd"]];
+  var rows = [["Doos","Voor wie","Leeftijd","Aantal","Bestemming","Tijd"]];
   state.boxes.slice().sort(function(a,b){return a.nr-b.nr;}).forEach(function(b){
     var d = new Date(b.t);
-    rows.push([b.nr,b.soort,b.leef,b.aantal,bestLabel(b.best), d.toLocaleDateString("nl-NL")+" "+fmtTime(b.t)]);
+    rows.push([b.nr,b.voor,b.leef,b.aantal,bestLabel(b.best), d.toLocaleDateString("nl-NL")+" "+fmtTime(b.t)]);
   });
   var csv = "﻿" + rows.map(function(r){return r.map(csvCell).join(";");}).join("\r\n");
   var blob = new Blob([csv],{type:"text/csv;charset=utf-8"});
@@ -445,8 +452,8 @@ function importCSV(file){
       if(!rows.length || rows[0][0].toLowerCase()!=="doos") throw new Error("kop");
       var boxes = rows.slice(1).map(function(x){
         var bi = state.best.indexOf(x[4]);
-        return { nr:parseInt(x[0],10), soort:x[1], leef:x[2]||"", aantal:parseInt(x[3],10), best: bi>=0?bi:null, t: Date.now() };
-      }).filter(function(b){ return b.nr>0 && b.aantal>0 && SOORTEN.indexOf(b.soort)>=0; });
+        return { nr:parseInt(x[0],10), voor:x[1], leef:x[2]||"", aantal:parseInt(x[3],10), best: bi>=0?bi:null, t: Date.now() };
+      }).filter(function(b){ return b.nr>0 && b.aantal>0 && VOOR_WIE.indexOf(b.voor)>=0; });
       state.boxes = boxes;
       fixNextNr();
       save(); toast(boxes.length+" dozen teruggezet");
@@ -487,7 +494,7 @@ document.addEventListener("click", function(e){
   var t = e.target.closest("button,[data-edit]"); if(!t) return;
   if(t.closest("#sheet")) return;
   if(t.dataset.tab) return showTab(t.dataset.tab);
-  if(t.dataset.soort){ form.soort = t.dataset.soort; return renderForm(); }
+  if(t.dataset.voor){ form.voor = t.dataset.voor; return renderForm(); }
   if(t.dataset.leef){ form.leef = t.dataset.leef; return renderForm(); }
   if(t.dataset.edit) return openEdit(parseInt(t.dataset.edit,10));
   switch(t.dataset.act){
@@ -502,7 +509,7 @@ document.addEventListener("click", function(e){
 });
 $("aantal").addEventListener("input", renderForm);
 $("aantal").addEventListener("keydown", function(e){ if(e.key==="Enter" && !$("saveBtn").disabled){ e.preventDefault(); saveBox(); } });
-["fSoort","fLeef","fBest"].forEach(function(id){ $(id).addEventListener("change", renderDozen); });
+["fVoor","fLeef","fBest"].forEach(function(id){ $(id).addEventListener("change", renderDozen); });
 $("importFile").addEventListener("change", function(){ if(this.files[0]) importCSV(this.files[0]); });
 document.addEventListener("change", function(e){
   if(e.target.dataset && e.target.dataset.bn!==undefined){
